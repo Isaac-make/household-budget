@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="build" content="2026-12-05i">
+<meta name="build" content="2026-12-05j">
 <title>Household Budget</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -863,8 +863,7 @@ const gbpShort = v => Math.abs(v) >= 1e6 ? "£" + (v / 1e6).toFixed(2).replace(/
 if (window.Chart && !Chart.Tooltip.positioners.graphTop) Chart.Tooltip.positioners.graphTop = function (items) { if (!items.length) return false; const a = this.chart.chartArea; return { x: Math.min(a.right - 70, Math.max(a.left + 70, items[0].element.x)), y: a.top + 2 }; };
 // Thin line down from the box to the point you tapped
 const selfGuide = { id: "selfGuide", afterDatasetsDraw(chart) { if (chart.canvas.id !== "cSelf") return;
-  const star = chart.getDatasetMeta(3), d = selfData();
-  if (star && d.cross > 0 && d.cross < chart.data.labels.length) { const pt = star.data[d.cross]; if (pt) { const ctx = chart.ctx, txt = "★ Growth now beats what you add", ar = chart.chartArea; ctx.save(); ctx.font = "700 11px Inter, system-ui, sans-serif"; const w = ctx.measureText(txt).width + 14; let x = pt.x - w - 10, y = pt.y - 12; if (x < ar.left + 4) x = pt.x + 10; if (y < ar.top + 4) y = pt.y + 8; ctx.fillStyle = "#e2f6eb"; ctx.strokeStyle = "#16b47e"; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y - 2, w, 20, 10) : ctx.rect(x, y - 2, w, 20); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#0f7a45"; ctx.textBaseline = "middle"; ctx.fillText(txt, x + 7, y + 8); ctx.restore(); } } const a = chart.tooltip && chart.tooltip.getActiveElements(); if (!a || !a.length) return; const x = a[0].element.x, ctx = chart.ctx, ar = chart.chartArea; ctx.save(); ctx.strokeStyle = "rgba(15,23,51,.25)"; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, ar.top + 50); ctx.lineTo(x, ar.bottom); ctx.stroke(); ctx.restore(); } };
+ const a = chart.tooltip && chart.tooltip.getActiveElements(); if (!a || !a.length) return; const x = a[0].element.x, ctx = chart.ctx, ar = chart.chartArea; ctx.save(); ctx.strokeStyle = "rgba(15,23,51,.25)"; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, ar.top + 50); ctx.lineTo(x, ar.bottom); ctx.stroke(); ctx.restore(); } };
 if (window.Chart) Chart.register(selfGuide);
 const selfTip = {
   position: "graphTop", yAlign: "top", caretSize: 0, displayColors: false,
