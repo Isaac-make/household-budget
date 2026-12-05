@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="build" content="2026-12-05d">
+<meta name="build" content="2026-12-05e">
 <title>Household Budget</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -794,7 +794,7 @@ function viewOverview() {
   ${(() => { const g = selfSettings(), sd = selfData(); return `<div class="card" style="margin-top:16px">
     <div class="kpi-top"><div><h3 style="margin:0">When your money starts working for itself</h3><p class="hint" style="margin:2px 0 0">Blue is what you'd have with growth. Red is only what you put in. The gap is money making money.</p></div></div>
     <div class="grid g3" style="margin-top:14px;align-items:end">
-      <label class="f">Add each month<div class="range-row"><input type="range" id="sgMonthly" min="0" max="3000" step="25" value="${Math.min(3000, g.monthly)}" aria-label="Add each month"><output id="sgMonthlyOut">${gbp0(g.monthly)}</output></div></label>
+      <label class="f">Add each month<div class="range-row"><input type="range" id="sgMonthly" min="0" max="10000" step="50" value="${Math.min(10000, g.monthly)}" aria-label="Add each month"><span class="money" style="flex:0 0 104px"><input id="sgMonthlyNum" inputmode="decimal" value="${g.monthly}" aria-label="Add each month amount"></span></div></label>
       <label class="f">Growth a year<div class="range-row"><input type="range" id="sgRate" min="1" max="12" step="0.5" value="${g.rate}" aria-label="Growth a year"><output id="sgRateOut">${g.rate}%</output></div></label>
       <div class="stack" style="gap:6px"><div class="seg" role="group" aria-label="How far ahead">${[20, 30].map(y => `<button type="button" data-sgyears="${y}" id="sgy-${y}" aria-pressed="${g.years === y}">${y} years</button>`).join("")}</div>
       <div class="hint" style="margin:0">Starts from today's ${gbp0(sd.start)}. Growth ${g.auto ? "is a mix of your savings rates and 7% for investments" : "is set by you"}.</div></div>
@@ -892,7 +892,8 @@ function drawSelf() {
 }
 function updateSelf() {
   const g = selfSettings();
-  const mo = $("#sgMonthlyOut"); if (mo) mo.textContent = gbp0(g.monthly);
+  const mo = $("#sgMonthlyNum"); if (mo && document.activeElement !== mo) mo.value = g.monthly;
+  const ms = $("#sgMonthly"); if (ms && document.activeElement !== ms) ms.value = Math.min(10000, g.monthly);
   const ro = $("#sgRateOut"); if (ro) ro.textContent = g.rate + "%";
   const c = selfChartData();
   if (selfChart) { selfChart.data.labels = c.labels; c.sets.forEach((d, i) => { selfChart.data.datasets[i].data = d.data; if (d.pointRadius !== undefined) selfChart.data.datasets[i].pointRadius = d.pointRadius; }); selfChart.update("none"); }
@@ -900,15 +901,15 @@ function updateSelf() {
   applySelfZoom();
 }
 document.addEventListener("input", e => {
-  if (e.target.id !== "sgMonthly" && e.target.id !== "sgRate") return;
+  if (e.target.id !== "sgMonthly" && e.target.id !== "sgRate" && e.target.id !== "sgMonthlyNum") return;
   state.selfGrow = { ...selfSettings(), ...(state.selfGrow || {}) };
-  if (e.target.id === "sgMonthly") { state.selfGrow.monthly = num(e.target.value); state.selfGrow.monthlySet = true; } else { state.selfGrow.rate = num(e.target.value); state.selfGrow.rateSet = true; }
+  if (e.target.id === "sgMonthly" || e.target.id === "sgMonthlyNum") { state.selfGrow.monthly = Math.max(0, num(e.target.value)); state.selfGrow.monthlySet = true; } else { state.selfGrow.rate = num(e.target.value); state.selfGrow.rateSet = true; }
   if (!state.selfGrow.rateSet) delete state.selfGrow.rate;
   if (!state.selfGrow.monthlySet) delete state.selfGrow.monthly;
   delete state.selfGrow.auto;
   updateSelf();
 });
-document.addEventListener("change", e => { if (e.target.id === "sgMonthly" || e.target.id === "sgRate") save(); });
+document.addEventListener("change", e => { if (["sgMonthly", "sgRate", "sgMonthlyNum"].includes(e.target.id)) save(); });
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-sgyears]"); if (!b) return;
   state.selfGrow = { ...selfSettings(), ...(state.selfGrow || {}), years: Number(b.dataset.sgyears) }; delete state.selfGrow.auto; ui.sgZoom = 0;
@@ -1951,7 +1952,7 @@ function render() {
   document.body.classList.toggle("sheet-open", !!sheet);
   $("#app").innerHTML = (tokenProblem && ui.view !== "settings" ? '<div class="banner"><span><b>Changes are not saving.</b> GitHub stopped accepting the access token. <a href="#settings" class="pos">Fix it in Settings</a>.</span></div>' : "") + note + v() + sheet;
   ui.sheetFresh = false;
-  if (ro) $("#app").querySelectorAll("input, select").forEach(el => { if (!["fWeekly", "fRate", "fMonthlyNum", "sgMonthly", "sgRate", "sgZoom"].includes(el.id)) el.disabled = true; });
+  if (ro) $("#app").querySelectorAll("input, select").forEach(el => { if (!["fWeekly", "fRate", "fMonthlyNum", "sgMonthly", "sgMonthlyNum", "sgRate", "sgZoom"].includes(el.id)) el.disabled = true; });
   renderWho();
   document.querySelectorAll("#tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.view === ui.view ? "page" : "false"));
   $("#gearLink").setAttribute("aria-current", ui.view === "settings" ? "page" : "false");
