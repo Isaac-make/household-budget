@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="build" content="2026-12-05a">
+<meta name="build" content="2026-12-05b">
 <title>Household Budget</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -626,6 +626,9 @@ function netWorthAt(k) {
 
 /* ---------- charts ---------- */
 const charts = [];
+document.addEventListener("pointerdown", e => {
+  charts.forEach(c => { try { if (c.canvas && e.target !== c.canvas && c.getActiveElements().length) { c.setActiveElements([]); c.tooltip.setActiveElements([], { x: 0, y: 0 }); c.update("none"); } } catch (err) {} });
+}, true);
 function killCharts() { while (charts.length) { try { charts.pop().destroy(); } catch (e) {} } }
 function mkChart(id, cfg) {
   const el = document.getElementById(id); if (!el) return;
@@ -793,7 +796,8 @@ function viewOverview() {
     <div class="grid g3" style="margin-top:14px;align-items:end">
       <label class="f">Add each month<div class="range-row"><input type="range" id="sgMonthly" min="0" max="3000" step="25" value="${Math.min(3000, g.monthly)}" aria-label="Add each month"><output id="sgMonthlyOut">${gbp0(g.monthly)}</output></div></label>
       <label class="f">Growth a year<div class="range-row"><input type="range" id="sgRate" min="1" max="12" step="0.5" value="${g.rate}" aria-label="Growth a year"><output id="sgRateOut">${g.rate}%</output></div></label>
-      <div class="hint" style="margin:0">Starts from today's ${gbp0(sd.start)}. Growth ${g.auto ? "is a mix of your savings rates and 7% for investments" : "is set by you"}.</div>
+      <div class="stack" style="gap:6px"><div class="seg" role="group" aria-label="How far ahead">${[20, 30].map(y => `<button type="button" data-sgyears="${y}" id="sgy-${y}" aria-pressed="${g.years === y}">${y} years</button>`).join("")}</div>
+      <div class="hint" style="margin:0">Starts from today's ${gbp0(sd.start)}. Growth ${g.auto ? "is a mix of your savings rates and 7% for investments" : "is set by you"}.</div></div>
     </div>
     <div class="chart-box tall" style="margin-top:12px"><canvas id="cSelf" aria-label="Growth with and without returns"></canvas></div>
     <p class="hint" id="sgText" style="margin-bottom:0">${selfText(sd)}</p>
@@ -818,12 +822,12 @@ function selfSettings() {
   const auto = assets ? Math.round((savingsReturn + spv.value * 0.07) / assets * 200) / 2 : 5;
   const recent = lastMonths(3, shiftMonth(monthKey(new Date()), -1)).map(savedOf).filter(v => v > 0);
   const g = state.selfGrow || {};
-  return { monthly: g.monthly !== undefined ? num(g.monthly) : Math.round((num(state.plan.monthly) || (recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0)) / 25) * 25,
+  return { years: g.years === 20 ? 20 : 30, monthly: g.monthly !== undefined ? num(g.monthly) : Math.round((num(state.plan.monthly) || (recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0)) / 25) * 25,
            rate: g.rate !== undefined ? num(g.rate) : Math.max(1, Math.min(12, auto || 5)), auto: g.rate === undefined };
 }
 // Year by year: with growth, only what you put in, and what today's money does alone
 function selfData() {
-  const g = selfSettings(), start = Math.max(0, wealthNow().total), r = g.rate / 100, add = g.monthly * 12, Y = 40;
+  const g = selfSettings(), start = Math.max(0, wealthNow().total), r = g.rate / 100, add = g.monthly * 12, Y = g.years;
   const total = [start], putIn = [start], alone = [start];
   for (let y = 1; y <= Y; y++) { total.push(total[y - 1] * (1 + r) + add * (1 + r / 2)); putIn.push(start + add * y); alone.push(start * Math.pow(1 + r, y)); }
   // the year your money grows by more than you add
@@ -837,7 +841,7 @@ function selfText(d) {
   const now = d.start * d.r;
   const head = `Right now your money makes about <b class="pos">${gbp0(now)} a year</b> on its own${d.add ? `, compared with the <b>${gbp0(d.add)}</b> you add` : ""}. `;
   if (d.cross === 0) return head + `<b class="pos">It already grows by more than you put in.</b> In 20 years: about <b>${gbp0(d.total[20])}</b>.`;
-  if (d.cross < 0) return head + "At this rate your additions stay bigger than the growth for 40 years. Try a higher growth rate.";
+  if (d.cross < 0) return head + `At this rate what you add stays bigger than the growth for ${d.Y} years. Try a higher growth rate.`;
   return head + `From about <b>${yr + d.cross}</b> (${d.cross} year${d.cross === 1 ? "" : "s"}) it should grow by more each year than you add. That's when it really starts looking after itself. In 20 years: about <b>${gbp0(d.total[20])}</b>, of which <b class="pos">${gbp0(d.total[20] - d.putIn[20])}</b> is growth.`;
 }
 let selfChart = null;
@@ -867,11 +871,20 @@ function updateSelf() {
 document.addEventListener("input", e => {
   if (e.target.id !== "sgMonthly" && e.target.id !== "sgRate") return;
   state.selfGrow = { ...selfSettings(), ...(state.selfGrow || {}) };
-  if (e.target.id === "sgMonthly") state.selfGrow.monthly = num(e.target.value); else state.selfGrow.rate = num(e.target.value);
+  if (e.target.id === "sgMonthly") { state.selfGrow.monthly = num(e.target.value); state.selfGrow.monthlySet = true; } else { state.selfGrow.rate = num(e.target.value); state.selfGrow.rateSet = true; }
+  if (!state.selfGrow.rateSet) delete state.selfGrow.rate;
+  if (!state.selfGrow.monthlySet) delete state.selfGrow.monthly;
   delete state.selfGrow.auto;
   updateSelf();
 });
 document.addEventListener("change", e => { if (e.target.id === "sgMonthly" || e.target.id === "sgRate") save(); });
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-sgyears]"); if (!b) return;
+  state.selfGrow = { ...selfSettings(), ...(state.selfGrow || {}), years: Number(b.dataset.sgyears) }; delete state.selfGrow.auto;
+  if (!state.selfGrow.rateSet) delete state.selfGrow.rate;
+  if (!state.selfGrow.monthlySet) delete state.selfGrow.monthly;
+  save(); render();
+});
 function drawOverview() {
   drawSelf();
   const k = monthKey(new Date());
@@ -1845,8 +1858,42 @@ document.addEventListener("input", e => {
 });
 
 const VIEWS = { overview: [viewOverview, drawOverview], month: [viewMonth, drawMonth], wealth: [viewWealth, drawWealth], sp500: [viewSP, drawSP], progress: [viewProgress, drawProgress], settings: [viewSettings, () => {}], gifts: [viewGifts, () => {}] };
+// Unsaved typing: any box whose value differs from what the page drew
+function captureDrafts() {
+  const out = {};
+  document.querySelectorAll("#app input, #app select, #app textarea").forEach(el => {
+    if (!el.id || el.type === "hidden" || el.type === "range" || el.type === "file" || el.type === "password") return;
+    if (el.type === "checkbox") { if (el.checked !== el.defaultChecked) out[el.id] = { c: el.checked }; return; }
+    if (el.tagName === "SELECT") { const d = [...el.options].find(o => o.defaultSelected) || el.options[0]; if (d && el.value !== d.value) out[el.id] = { v: el.value }; return; }
+    if (el.value !== el.defaultValue) out[el.id] = { v: el.value };
+  });
+  return out;
+}
+function applyDrafts(d) {
+  Object.entries(d || {}).forEach(([id, x]) => { const el = document.getElementById(id); if (!el || el.disabled) return; if ("c" in x) el.checked = x.c; else if (el.tagName !== "SELECT" || [...el.options].some(o => o.value === x.v)) el.value = x.v; });
+}
+let skipDrafts = false;
+const DRAFT_KEY = "hb-draft";
+function storeDraft() { const d = captureDrafts(); if (Object.keys(d).length) lsSet(DRAFT_KEY, JSON.stringify({ t: Date.now(), who: ui.who, view: ui.view, month: ui.month, sheet: ui.sheet, d })); else lsSet(DRAFT_KEY, null); }
+function forgetDraft() { skipDrafts = true; lsSet(DRAFT_KEY, null); }
+// After saving or closing, what was typed is done with
+document.addEventListener("submit", forgetDraft, true);
+document.addEventListener("click", e => { if (e.target.closest("[data-close], [data-closebg], [data-sheet], #tabs a, [data-who], [data-mnav]")) forgetDraft(); }, true);
+document.addEventListener("input", e => { if (e.target.closest && e.target.closest("#app")) storeDraft(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") forgetDraft(); }, true);
+// If the phone closed the app while you were typing, open it back where you were
+function restoreDraft() {
+  try {
+    const x = JSON.parse(lsGet(DRAFT_KEY) || "null");
+    if (!x || Date.now() - x.t > 3 * 3600e3 || x.who !== ui.who) return;
+    if (x.view && VIEWS[x.view] && location.hash.replace("#", "") !== x.view) { history.replaceState(null, "", "#" + x.view); ui.view = x.view; }
+    ui.month = x.month || ui.month; ui.sheet = x.sheet || null;
+    render(); applyDrafts(x.d);
+  } catch (e) {}
+}
 function render() {
   if (!TOKEN) return;
+  const keep = skipDrafts ? {} : captureDrafts(); skipDrafts = false;
   const focusId = document.activeElement && document.activeElement.id;
   killCharts(); forecastChart = null; selfChart = null;
   state = currentState();
@@ -1864,6 +1911,7 @@ function render() {
   document.querySelectorAll("#tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.view === ui.view ? "page" : "false"));
   $("#gearLink").setAttribute("aria-current", ui.view === "settings" ? "page" : "false");
   d();
+  applyDrafts(keep);
   if (focusId) { const el = document.getElementById(focusId); if (el && el !== document.body) { try { el.focus({ preventScroll: true }); } catch (e) {} } }
 }
 function route() { const h = location.hash.replace("#", ""); ui.view = VIEWS[h] ? h : "overview"; ui.sheet = null; render(); window.scrollTo(0, 0); }
@@ -2358,6 +2406,7 @@ async function unlock(pass, remember) {
   if (!HH.people.length) { showGate("loading", "Couldn't load the household data. Check your connection and reload."); return; }
   if (!ui.who || (ui.who !== "all" && !P[ui.who])) ui.who = HH.people[0].id;
   renderWho(); render();
+  restoreDraft();
   freshOnOpen();
 }
 document.addEventListener("submit", async e => {
