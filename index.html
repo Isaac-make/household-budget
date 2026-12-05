@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="build" content="2026-12-05h">
+<meta name="build" content="2026-12-05i">
 <title>Household Budget</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -854,7 +854,7 @@ function selfChartData() {
     { label: "With growth", data: T, borderColor: "#4256f4", backgroundColor: "rgba(66,86,244,.08)", fill: true, tension: .35, borderWidth: 3, pointRadius: T.map((_, i) => i ? 0 : 7), pointBackgroundColor: "#4256f4", pointBorderColor: "#fff", pointBorderWidth: 3 },
     { label: "Only what you put in", data: PI, borderColor: "#f2555a", tension: 0, borderWidth: 2.5, pointRadius: 0 },
     { label: "If you stopped adding today", data: AL, borderColor: "#9aa1b9", borderDash: [6, 4], tension: .35, borderWidth: 1.5, pointRadius: 0 },
-    { label: "Starts looking after itself", data: mark, borderColor: "#16b47e", backgroundColor: "#16b47e", pointRadius: 8, pointHoverRadius: 10, pointStyle: "star", showLine: false }
+    { label: "★ Growth beats what you add", data: mark, borderColor: "#16b47e", backgroundColor: "#16b47e", pointRadius: 8, pointHoverRadius: 10, pointStyle: "star", showLine: false }
   ] };
 }
 // Short money: £8,400 / £43k / £1.2m
@@ -862,7 +862,9 @@ const gbpShort = v => Math.abs(v) >= 1e6 ? "£" + (v / 1e6).toFixed(2).replace(/
 // Small box pinned to the top of the graph, so it doesn't cover the lines
 if (window.Chart && !Chart.Tooltip.positioners.graphTop) Chart.Tooltip.positioners.graphTop = function (items) { if (!items.length) return false; const a = this.chart.chartArea; return { x: Math.min(a.right - 70, Math.max(a.left + 70, items[0].element.x)), y: a.top + 2 }; };
 // Thin line down from the box to the point you tapped
-const selfGuide = { id: "selfGuide", afterDatasetsDraw(chart) { if (chart.canvas.id !== "cSelf") return; const a = chart.tooltip && chart.tooltip.getActiveElements(); if (!a || !a.length) return; const x = a[0].element.x, ctx = chart.ctx, ar = chart.chartArea; ctx.save(); ctx.strokeStyle = "rgba(15,23,51,.25)"; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, ar.top + 50); ctx.lineTo(x, ar.bottom); ctx.stroke(); ctx.restore(); } };
+const selfGuide = { id: "selfGuide", afterDatasetsDraw(chart) { if (chart.canvas.id !== "cSelf") return;
+  const star = chart.getDatasetMeta(3), d = selfData();
+  if (star && d.cross > 0 && d.cross < chart.data.labels.length) { const pt = star.data[d.cross]; if (pt) { const ctx = chart.ctx, txt = "★ Growth now beats what you add", ar = chart.chartArea; ctx.save(); ctx.font = "700 11px Inter, system-ui, sans-serif"; const w = ctx.measureText(txt).width + 14; let x = pt.x - w - 10, y = pt.y - 12; if (x < ar.left + 4) x = pt.x + 10; if (y < ar.top + 4) y = pt.y + 8; ctx.fillStyle = "#e2f6eb"; ctx.strokeStyle = "#16b47e"; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y - 2, w, 20, 10) : ctx.rect(x, y - 2, w, 20); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#0f7a45"; ctx.textBaseline = "middle"; ctx.fillText(txt, x + 7, y + 8); ctx.restore(); } } const a = chart.tooltip && chart.tooltip.getActiveElements(); if (!a || !a.length) return; const x = a[0].element.x, ctx = chart.ctx, ar = chart.chartArea; ctx.save(); ctx.strokeStyle = "rgba(15,23,51,.25)"; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, ar.top + 50); ctx.lineTo(x, ar.bottom); ctx.stroke(); ctx.restore(); } };
 if (window.Chart) Chart.register(selfGuide);
 const selfTip = {
   position: "graphTop", yAlign: "top", caretSize: 0, displayColors: false,
@@ -871,7 +873,7 @@ const selfTip = {
   filter: i => i.datasetIndex === 0,
   callbacks: {
     title: items => { const i = items[0].dataIndex; return i ? items[0].label + " · in " + i + " yr" + (i === 1 ? "" : "s") : "Today"; },
-    label: ctx => { const d = selfData(), i = ctx.dataIndex, g = d.total[i] - d.putIn[i]; return ["You'd have  " + gbpShort(d.total[i]), "You put in  " + gbpShort(d.putIn[i]), "Growth  " + (g >= 0 ? "+" : "−") + gbpShort(Math.abs(g))]; }
+    label: ctx => { const d = selfData(), i = ctx.dataIndex, g = d.total[i] - d.putIn[i]; const lines = ["You'd have  " + gbpShort(d.total[i]), "You put in  " + gbpShort(d.putIn[i]), "Growth  " + (g >= 0 ? "+" : "−") + gbpShort(Math.abs(g))]; if (i && d.r) lines.push("Grows " + gbpShort(d.total[i] * d.r) + "/yr vs " + gbpShort(d.add) + " added"); if (i === d.cross) lines.push("★ From here growth beats what you add"); return lines; }
   }
 };
 function drawSelf() {
