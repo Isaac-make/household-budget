@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="build" content="2026-12-05g">
+<meta name="build" content="2026-12-05h">
 <title>Household Budget</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -857,9 +857,26 @@ function selfChartData() {
     { label: "Starts looking after itself", data: mark, borderColor: "#16b47e", backgroundColor: "#16b47e", pointRadius: 8, pointHoverRadius: 10, pointStyle: "star", showLine: false }
   ] };
 }
+// Short money: £8,400 / £43k / £1.2m
+const gbpShort = v => Math.abs(v) >= 1e6 ? "£" + (v / 1e6).toFixed(2).replace(/\.?0+$/, "") + "m" : Math.abs(v) >= 1e4 ? "£" + Math.round(v / 1000) + "k" : gbp0(v);
+// Small box pinned to the top of the graph, so it doesn't cover the lines
+if (window.Chart && !Chart.Tooltip.positioners.graphTop) Chart.Tooltip.positioners.graphTop = function (items) { if (!items.length) return false; const a = this.chart.chartArea; return { x: Math.min(a.right - 70, Math.max(a.left + 70, items[0].element.x)), y: a.top + 2 }; };
+// Thin line down from the box to the point you tapped
+const selfGuide = { id: "selfGuide", afterDatasetsDraw(chart) { if (chart.canvas.id !== "cSelf") return; const a = chart.tooltip && chart.tooltip.getActiveElements(); if (!a || !a.length) return; const x = a[0].element.x, ctx = chart.ctx, ar = chart.chartArea; ctx.save(); ctx.strokeStyle = "rgba(15,23,51,.25)"; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(x, ar.top + 50); ctx.lineTo(x, ar.bottom); ctx.stroke(); ctx.restore(); } };
+if (window.Chart) Chart.register(selfGuide);
+const selfTip = {
+  position: "graphTop", yAlign: "top", caretSize: 0, displayColors: false,
+  backgroundColor: "rgba(15,23,51,.92)", titleColor: "#fff", bodyColor: "#e6e9ff", padding: { x: 10, y: 7 }, cornerRadius: 10,
+  titleFont: { size: 12, weight: "700" }, bodyFont: { size: 12 }, titleMarginBottom: 3, bodySpacing: 2,
+  filter: i => i.datasetIndex === 0,
+  callbacks: {
+    title: items => { const i = items[0].dataIndex; return i ? items[0].label + " · in " + i + " yr" + (i === 1 ? "" : "s") : "Today"; },
+    label: ctx => { const d = selfData(), i = ctx.dataIndex, g = d.total[i] - d.putIn[i]; return ["You'd have  " + gbpShort(d.total[i]), "You put in  " + gbpShort(d.putIn[i]), "Growth  " + (g >= 0 ? "+" : "−") + gbpShort(Math.abs(g))]; }
+  }
+};
 function drawSelf() {
   const c = selfChartData();
-  selfChart = mkChart("cSelf", { type: "line", data: { labels: c.labels, datasets: c.sets }, options: { interaction: { mode: "index", intersect: false }, plugins: { tooltip: { callbacks: { label: ctx => ctx.parsed.y === null ? null : " " + ctx.dataset.label + ": " + gbp0(ctx.parsed.y) } }, legend: { labels: { filter: i => i.datasetIndex < 3 || selfData().cross > 0 } } }, scales: { y: { ticks: moneyTick, beginAtZero: true }, x: { grid: { display: false }, ticks: { maxTicksLimit: 9 } } } } });
+  selfChart = mkChart("cSelf", { type: "line", data: { labels: c.labels, datasets: c.sets }, options: { interaction: { mode: "index", intersect: false }, plugins: { tooltip: selfTip, legend: { labels: { filter: i => i.datasetIndex < 3 || selfData().cross > 0 } } }, scales: { y: { ticks: moneyTick, beginAtZero: true }, x: { grid: { display: false }, ticks: { maxTicksLimit: 9 } } } } });
 }
 function updateSelf() {
   const g = selfSettings();
