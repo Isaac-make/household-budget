@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="build" content="2026-12-05c">
+<meta name="build" content="2026-12-05d">
 <title>Household Budget</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -799,7 +799,12 @@ function viewOverview() {
       <div class="stack" style="gap:6px"><div class="seg" role="group" aria-label="How far ahead">${[20, 30].map(y => `<button type="button" data-sgyears="${y}" id="sgy-${y}" aria-pressed="${g.years === y}">${y} years</button>`).join("")}</div>
       <div class="hint" style="margin:0">Starts from today's ${gbp0(sd.start)}. Growth ${g.auto ? "is a mix of your savings rates and 7% for investments" : "is set by you"}.</div></div>
     </div>
-    <div class="chart-box tall" style="margin-top:12px"><canvas id="cSelf" aria-label="Growth with and without returns"></canvas></div>
+    <div class="chart-box tall" style="margin-top:12px"><canvas id="cSelf" aria-label="Growth with and without returns" style="touch-action:pan-y"></canvas></div>
+    <div class="row" style="margin-top:8px;align-items:center">
+      <label class="f" style="flex:1 1 220px">Zoom<div class="range-row"><span class="hint">🔍+</span><input type="range" id="sgZoom" min="3" max="${g.years}" step="1" value="${Math.min(g.years, Math.max(3, ui.sgZoom || g.years))}" aria-label="How many years to show"><span class="hint">🔍−</span><output id="sgZoomOut">${Math.min(g.years, Math.max(3, ui.sgZoom || g.years))} yrs</output></div></label>
+      <button type="button" class="small" id="sgZoomReset">Show all</button>
+    </div>
+    <p class="hint" style="margin:4px 0 0">Pinch the graph with two fingers, or slide, to zoom in on the next few years.</p>
     <p class="hint" id="sgText" style="margin-bottom:0">${selfText(sd)}</p>
   </div>`; })()}
   <div class="grid g2" style="margin-top:16px">
@@ -856,9 +861,34 @@ function selfChartData() {
     { label: "Starts looking after itself", data: mark, borderColor: "#16b47e", backgroundColor: "#16b47e", pointRadius: 8, pointHoverRadius: 10, pointStyle: "star", showLine: false }
   ] };
 }
+// Show only the first n years, with the money axis fitted to what's visible
+function niceMax(v) { if (v <= 0) return 100; const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+function applySelfZoom() {
+  if (!selfChart) return;
+  const Y = selfChart.data.labels.length - 1, n = Math.max(3, Math.min(Y, Math.round(ui.sgZoom || Y)));
+  ui.sgZoom = n;
+  let mx = 0; selfChart.data.datasets.forEach(ds => ds.data.slice(0, n + 1).forEach(v => { if (v !== null && v > mx) mx = v; }));
+  selfChart.options.scales.x.min = 0; selfChart.options.scales.x.max = n;
+  selfChart.options.scales.y.max = niceMax(mx * 1.05);
+  selfChart.update("none");
+  const z = $("#sgZoom"); if (z && document.activeElement !== z) z.value = n;
+  const o = $("#sgZoomOut"); if (o) o.textContent = n + " yrs";
+}
+// Two-finger pinch on the graph zooms; one finger still scrolls the page
+(function () {
+  const pts = new Map(); let start = 0, startN = 0;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  document.addEventListener("pointerdown", e => { if (e.target.id !== "cSelf") return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { start = dist(); startN = ui.sgZoom || (selfChart ? selfChart.data.labels.length - 1 : 30); } });
+  document.addEventListener("pointermove", e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2 && start > 10) { ui.sgZoom = startN * start / Math.max(10, dist()); applySelfZoom(); } });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) start = 0; };
+  document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+})();
+document.addEventListener("input", e => { if (e.target.id === "sgZoom") { ui.sgZoom = num(e.target.value); applySelfZoom(); } });
+document.addEventListener("click", e => { if (e.target.id === "sgZoomReset") { ui.sgZoom = 0; applySelfZoom(); } });
 function drawSelf() {
   const c = selfChartData();
   selfChart = mkChart("cSelf", { type: "line", data: { labels: c.labels, datasets: c.sets }, options: { interaction: { mode: "index", intersect: false }, plugins: { tooltip: { callbacks: { label: ctx => ctx.parsed.y === null ? null : " " + ctx.dataset.label + ": " + gbp0(ctx.parsed.y) } }, legend: { labels: { filter: i => i.datasetIndex < 3 || selfData().cross > 0 } } }, scales: { y: { ticks: moneyTick, beginAtZero: true }, x: { grid: { display: false }, ticks: { maxTicksLimit: 9 } } } } });
+  applySelfZoom();
 }
 function updateSelf() {
   const g = selfSettings();
@@ -867,6 +897,7 @@ function updateSelf() {
   const c = selfChartData();
   if (selfChart) { selfChart.data.labels = c.labels; c.sets.forEach((d, i) => { selfChart.data.datasets[i].data = d.data; if (d.pointRadius !== undefined) selfChart.data.datasets[i].pointRadius = d.pointRadius; }); selfChart.update("none"); }
   const t = $("#sgText"); if (t) t.innerHTML = selfText(c.d);
+  applySelfZoom();
 }
 document.addEventListener("input", e => {
   if (e.target.id !== "sgMonthly" && e.target.id !== "sgRate") return;
@@ -880,7 +911,7 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => { if (e.target.id === "sgMonthly" || e.target.id === "sgRate") save(); });
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-sgyears]"); if (!b) return;
-  state.selfGrow = { ...selfSettings(), ...(state.selfGrow || {}), years: Number(b.dataset.sgyears) }; delete state.selfGrow.auto;
+  state.selfGrow = { ...selfSettings(), ...(state.selfGrow || {}), years: Number(b.dataset.sgyears) }; delete state.selfGrow.auto; ui.sgZoom = 0;
   if (!state.selfGrow.rateSet) delete state.selfGrow.rate;
   if (!state.selfGrow.monthlySet) delete state.selfGrow.monthly;
   save(); render();
@@ -1920,7 +1951,7 @@ function render() {
   document.body.classList.toggle("sheet-open", !!sheet);
   $("#app").innerHTML = (tokenProblem && ui.view !== "settings" ? '<div class="banner"><span><b>Changes are not saving.</b> GitHub stopped accepting the access token. <a href="#settings" class="pos">Fix it in Settings</a>.</span></div>' : "") + note + v() + sheet;
   ui.sheetFresh = false;
-  if (ro) $("#app").querySelectorAll("input, select").forEach(el => { if (!["fWeekly", "fRate", "fMonthlyNum", "sgMonthly", "sgRate"].includes(el.id)) el.disabled = true; });
+  if (ro) $("#app").querySelectorAll("input, select").forEach(el => { if (!["fWeekly", "fRate", "fMonthlyNum", "sgMonthly", "sgRate", "sgZoom"].includes(el.id)) el.disabled = true; });
   renderWho();
   document.querySelectorAll("#tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.view === ui.view ? "page" : "false"));
   $("#gearLink").setAttribute("aria-current", ui.view === "settings" ? "page" : "false");
