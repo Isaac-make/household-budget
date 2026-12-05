@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="build" content="2026-11-28m">
+<meta name="build" content="2026-12-05a">
 <title>Household Budget</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -269,7 +269,7 @@ button.flow-cell:hover { background: var(--surface-2); }
 .spent-row .tile-name { align-items: flex-start; }
 .spent-row .dot { margin-top: 6px; }
 .kpi-btn .sparkw { display: block; }
-.miles-scroll { overflow-x: auto; margin: 0 -20px -8px; padding: 0 20px 8px; scrollbar-width: none; }
+.miles-scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; margin: 0 -20px -8px; padding: 0 20px 8px; scrollbar-width: none; }
 .miles-scroll::-webkit-scrollbar { display: none; }
 .miles-track { position: relative; height: 190px; margin-top: 16px; }
 .miles-line { position: absolute; left: 0; right: 0; top: 66px; height: 10px; border-radius: 999px; background: #edf0f7; overflow: hidden; box-shadow: inset 0 1px 2px rgba(16,24,64,.06); }
@@ -561,10 +561,17 @@ function spValueNow() {
   const per = state.sp.holdings.map(h => ({ h, st: holdStats(h) }));
   const value = per.reduce((t, x) => t + x.st.value, 0), paid = per.reduce((t, x) => t + x.st.paid, 0);
   const buyCount = per.reduce((t, x) => t + x.st.buys.length, 0);
-  const cash = latestAt(state.sp.cash.history, todayISO());
+  const cash = cashAt(todayISO());
   return { per, value, paid, buyCount, cash, cashRate: num(state.sp.cash.rate), total: value + cash };
 }
-const potBalance = (p, date = todayISO()) => latestAt(p.history, date);
+// Last balance you typed in on or before a date
+function lastEntry(list, date) { let best = null; (list || []).forEach(e => { if (e.date <= date && (!best || e.date >= best.date)) best = e; }); return best; }
+const daysFrom = (a, b) => Math.max(0, Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 864e5));
+// Interest is added daily from the last time you typed the balance in, at the account's rate (not for credit cards)
+function grow(value, ratePct, fromDate, toDate) { return ratePct ? value * Math.pow(1 + ratePct / 100 / 365, daysFrom(fromDate, toDate)) : value; }
+const potBalance = (p, date = todayISO()) => { const e = lastEntry(p.history, date); if (!e) return 0; return p.type === "credit" ? num(e.value) : grow(num(e.value), num(p.rate), e.date, date); };
+const potInterestSince = p => { const e = lastEntry(p.history, todayISO()); return e && p.type !== "credit" ? potBalance(p) - num(e.value) : 0; };
+const cashAt = date => { const e = lastEntry(state.sp.cash.history, date); return e ? grow(num(e.value), num(state.sp.cash.rate), e.date, date) : 0; };
 function potInfo(p) {
   const bal = potBalance(p), r = num(p.rate) / 100;
   const info = { bal, yearly: p.type === "credit" ? 0 : bal * r, status: "easy", end: "", daysLeft: 0, atEnd: 0, paymentsLeft: 0 };
@@ -614,7 +621,7 @@ function holdValueAt(h, k) { const s = holdStats(h, endFor(k)); const q = liveQu
 function spSharesAt(k) { return state.sp.holdings.reduce((t, h) => t + holdValueAt(h, k), 0); }
 function netWorthAt(k) {
   const end = endFor(k);
-  return state.pots.reduce((t, p) => t + (p.type === "credit" ? -1 : 1) * potBalance(p, end), 0) + spSharesAt(k) + latestAt(state.sp.cash.history, end);
+  return state.pots.reduce((t, p) => t + (p.type === "credit" ? -1 : 1) * potBalance(p, end), 0) + spSharesAt(k) + cashAt(end);
 }
 
 /* ---------- charts ---------- */
@@ -781,6 +788,16 @@ function viewOverview() {
       ${box("wealth", "ovInt", "Interest a year", "", gbp0(interest), "pos", interest ? `About ${gbp(interest / 12)} a month, for doing nothing` : "Add your savings rates on Accounts")}
     </div>`;
   })()}
+  ${(() => { const g = selfSettings(), sd = selfData(); return `<div class="card" style="margin-top:16px">
+    <div class="kpi-top"><div><h3 style="margin:0">When your money starts working for itself</h3><p class="hint" style="margin:2px 0 0">Blue is what you'd have with growth. Red is only what you put in. The gap is money making money.</p></div></div>
+    <div class="grid g3" style="margin-top:14px;align-items:end">
+      <label class="f">Add each month<div class="range-row"><input type="range" id="sgMonthly" min="0" max="3000" step="25" value="${Math.min(3000, g.monthly)}" aria-label="Add each month"><output id="sgMonthlyOut">${gbp0(g.monthly)}</output></div></label>
+      <label class="f">Growth a year<div class="range-row"><input type="range" id="sgRate" min="1" max="12" step="0.5" value="${g.rate}" aria-label="Growth a year"><output id="sgRateOut">${g.rate}%</output></div></label>
+      <div class="hint" style="margin:0">Starts from today's ${gbp0(sd.start)}. Growth ${g.auto ? "is a mix of your savings rates and 7% for investments" : "is set by you"}.</div>
+    </div>
+    <div class="chart-box tall" style="margin-top:12px"><canvas id="cSelf" aria-label="Growth with and without returns"></canvas></div>
+    <p class="hint" id="sgText" style="margin-bottom:0">${selfText(sd)}</p>
+  </div>`; })()}
   <div class="grid g2" style="margin-top:16px">
     <div class="card"><h3>Where this month's money went</h3>${sp ? '<div class="chart-box"><canvas id="cSpendPie" aria-label="Spending by category this month"></canvas></div>' : '<div class="empty">No spending logged this month yet.</div>'}</div>
     <div class="card"><h3>What you've got</h3>${w.total ? '<div class="chart-box"><canvas id="cWealthPie" aria-label="Wealth split"></canvas></div>' : '<div class="empty">Add your savings and investments to see them here.</div>'}</div>
@@ -794,7 +811,69 @@ function viewOverview() {
     </div>
   </div>`;
 }
+function selfSettings() {
+  const w = wealthNow(), spv = spValueNow();
+  const savingsReturn = state.pots.reduce((t, p) => t + (p.type === "credit" ? 0 : potBalance(p) * num(p.rate) / 100), 0) + w.cash * num(state.sp.cash.rate) / 100;
+  const assets = w.owned + w.cash + spv.value;
+  const auto = assets ? Math.round((savingsReturn + spv.value * 0.07) / assets * 200) / 2 : 5;
+  const recent = lastMonths(3, shiftMonth(monthKey(new Date()), -1)).map(savedOf).filter(v => v > 0);
+  const g = state.selfGrow || {};
+  return { monthly: g.monthly !== undefined ? num(g.monthly) : Math.round((num(state.plan.monthly) || (recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0)) / 25) * 25,
+           rate: g.rate !== undefined ? num(g.rate) : Math.max(1, Math.min(12, auto || 5)), auto: g.rate === undefined };
+}
+// Year by year: with growth, only what you put in, and what today's money does alone
+function selfData() {
+  const g = selfSettings(), start = Math.max(0, wealthNow().total), r = g.rate / 100, add = g.monthly * 12, Y = 40;
+  const total = [start], putIn = [start], alone = [start];
+  for (let y = 1; y <= Y; y++) { total.push(total[y - 1] * (1 + r) + add * (1 + r / 2)); putIn.push(start + add * y); alone.push(start * Math.pow(1 + r, y)); }
+  // the year your money grows by more than you add
+  let cross = -1; for (let y = 0; y < Y; y++) if (total[y] * r >= add && add > 0) { cross = y; break; }
+  if (!add) cross = 0;
+  return { start, total, putIn, alone, cross, r, add, Y };
+}
+function selfText(d) {
+  const yr = new Date().getFullYear();
+  if (!d.start && !d.add) return "Add your accounts and a monthly amount to see this.";
+  const now = d.start * d.r;
+  const head = `Right now your money makes about <b class="pos">${gbp0(now)} a year</b> on its own${d.add ? `, compared with the <b>${gbp0(d.add)}</b> you add` : ""}. `;
+  if (d.cross === 0) return head + `<b class="pos">It already grows by more than you put in.</b> In 20 years: about <b>${gbp0(d.total[20])}</b>.`;
+  if (d.cross < 0) return head + "At this rate your additions stay bigger than the growth for 40 years. Try a higher growth rate.";
+  return head + `From about <b>${yr + d.cross}</b> (${d.cross} year${d.cross === 1 ? "" : "s"}) it should grow by more each year than you add. That's when it really starts looking after itself. In 20 years: about <b>${gbp0(d.total[20])}</b>, of which <b class="pos">${gbp0(d.total[20] - d.putIn[20])}</b> is growth.`;
+}
+let selfChart = null;
+function selfChartData() {
+  const d = selfData(), yr = new Date().getFullYear();
+  const labels = Array.from({ length: d.Y + 1 }, (_, i) => i ? String(yr + i) : "Now");
+  const mark = d.total.map((v, i) => i === d.cross && d.cross > 0 ? v : null);
+  return { d, labels, sets: [
+    { label: "With growth", data: d.total, borderColor: "#4256f4", backgroundColor: "rgba(66,86,244,.08)", fill: true, tension: .35, borderWidth: 3, pointRadius: d.total.map((_, i) => i ? 0 : 7), pointBackgroundColor: "#4256f4", pointBorderColor: "#fff", pointBorderWidth: 3 },
+    { label: "Only what you put in", data: d.putIn, borderColor: "#f2555a", tension: 0, borderWidth: 2.5, pointRadius: 0 },
+    { label: "If you stopped adding today", data: d.alone, borderColor: "#9aa1b9", borderDash: [6, 4], tension: .35, borderWidth: 1.5, pointRadius: 0 },
+    { label: "Starts looking after itself", data: mark, borderColor: "#16b47e", backgroundColor: "#16b47e", pointRadius: 8, pointHoverRadius: 10, pointStyle: "star", showLine: false }
+  ] };
+}
+function drawSelf() {
+  const c = selfChartData();
+  selfChart = mkChart("cSelf", { type: "line", data: { labels: c.labels, datasets: c.sets }, options: { interaction: { mode: "index", intersect: false }, plugins: { tooltip: { callbacks: { label: ctx => ctx.parsed.y === null ? null : " " + ctx.dataset.label + ": " + gbp0(ctx.parsed.y) } }, legend: { labels: { filter: i => i.datasetIndex < 3 || selfData().cross > 0 } } }, scales: { y: { ticks: moneyTick, beginAtZero: true }, x: { grid: { display: false }, ticks: { maxTicksLimit: 9 } } } } });
+}
+function updateSelf() {
+  const g = selfSettings();
+  const mo = $("#sgMonthlyOut"); if (mo) mo.textContent = gbp0(g.monthly);
+  const ro = $("#sgRateOut"); if (ro) ro.textContent = g.rate + "%";
+  const c = selfChartData();
+  if (selfChart) { selfChart.data.labels = c.labels; c.sets.forEach((d, i) => { selfChart.data.datasets[i].data = d.data; if (d.pointRadius !== undefined) selfChart.data.datasets[i].pointRadius = d.pointRadius; }); selfChart.update("none"); }
+  const t = $("#sgText"); if (t) t.innerHTML = selfText(c.d);
+}
+document.addEventListener("input", e => {
+  if (e.target.id !== "sgMonthly" && e.target.id !== "sgRate") return;
+  state.selfGrow = { ...selfSettings(), ...(state.selfGrow || {}) };
+  if (e.target.id === "sgMonthly") state.selfGrow.monthly = num(e.target.value); else state.selfGrow.rate = num(e.target.value);
+  delete state.selfGrow.auto;
+  updateSelf();
+});
+document.addEventListener("change", e => { if (e.target.id === "sgMonthly" || e.target.id === "sgRate") save(); });
 function drawOverview() {
+  drawSelf();
   const k = monthKey(new Date());
   const cats = state.categories.map((c, i) => ({ c, v: catSpend(c, k), col: catColor(c, i) })).filter(x => x.v > 0);
   if (unsortedOf(k) > 0) cats.push({ c: { name: "Not sorted" }, v: unsortedOf(k), col: "#c3c9dc" });
@@ -943,7 +1022,7 @@ function setPot(p, value) {
 // Where money can go: any account, or the Trading 212 cash (shown on Investments)
 const T212 = "t212";
 function endName(e) { if (e === T212) return "Trading 212 (cash to invest)"; const p = potOf(e); return p ? p.name : "Removed account"; }
-function endBal(e) { if (e === T212) return latestAt(state.sp.cash.history, todayISO()); const p = potOf(e); return p ? potBalance(p) : 0; }
+function endBal(e) { if (e === T212) return cashAt(todayISO()); const p = potOf(e); return p ? potBalance(p) : 0; }
 // Money arriving (+) or leaving (−) an account. Paying into a credit card lowers what's owed.
 function moveMoney(e, amt) {
   if (e === T212) { setCash(endBal(T212) + amt); return; }
@@ -961,6 +1040,7 @@ function accTile(p) {
     <span class="tile-top"><span class="tile-name"><i class="dot" style="background:${t.color}"></i><span class="t">${esc(p.name)}</span></span>${badge}</span>
     <span class="tile-val ${isCredit(p) && bal > 0 ? "neg" : ""}">${isCredit(p) && bal > 0 ? "−" : ""}${gbp(Math.abs(bal))}</span>
     ${isCredit(p) && num(p.cashback) ? `<span class="tile-note pos">${gbp(cashbackIn(p, monthKey(new Date())))} cashback this month</span>` : ""}
+    ${potInterestSince(p) >= 0.01 ? `<span class="tile-note pos">+${gbp(potInterestSince(p))} interest since you updated it</span>` : ""}
     <span class="tile-note">${isCredit(p) ? (bal > 0 ? "Owed · " : bal < 0 ? "In credit · " : "") : ""}${up ? (ago === 0 ? "Updated today" : ago === 1 ? "Updated yesterday" : "Updated " + ago + " days ago") : "Tap to add the balance"}</span>
   </button>`;
 }
@@ -1028,7 +1108,7 @@ function potSheet(id) {
   if (info.status === "unlocked" || info.status === "ended") facts.push(`<span class="warn-t">The fixed term has ended. Time to move it.</span>`);
   return sheetWrap(`<span class="dot" style="background:${t.color}"></span>${esc(p.name)}`, p.name, `
     <div class="sheet-big ${isCredit(p) && bal > 0 ? "neg" : ""}">${isCredit(p) && bal > 0 ? "−" : ""}${gbp(bal)}</div>
-    <div class="hint">${t.label}${isCredit(p) ? " · what you owe" : ""}${lastUpdated(p) ? " · last updated " + shortDate(lastUpdated(p)) : ""}</div>
+    <div class="hint">${t.label}${isCredit(p) ? " · what you owe" : ""}${potInterestSince(p) >= 0.01 ? ` · includes <span class="pos">${gbp(potInterestSince(p))}</span> interest added daily since you last typed it in` : ""}${lastUpdated(p) ? " · last updated " + shortDate(lastUpdated(p)) : ""}</div>
     ${facts.length ? `<div class="pot-facts">${facts.map(f => `<div>${f}</div>`).join("")}</div>` : ""}
     <form class="stack" data-potform="${p.id}" style="margin-top:16px">
       <input type="hidden" id="pd-${p.id}" value="${todayISO()}">
@@ -1135,7 +1215,7 @@ function drawWealth() {
   const keys = allMonthKeys().slice(-24);
   const ds = state.pots.map((p, i) => ({ label: p.name + (p.type === "credit" ? " (owed)" : ""), data: keys.map(k => potBalance(p, endFor(k))), borderColor: (TYPES[p.type] || {}).color || potColor(i), backgroundColor: (TYPES[p.type] || {}).color || potColor(i), borderDash: p.type === "credit" ? [4, 3] : [], tension: .3, pointRadius: 2 }));
   state.sp.holdings.forEach(h => ds.push({ label: h.short || h.name, data: keys.map(k => holdValueAt(h, k)), borderColor: h.color, backgroundColor: h.color, tension: .3, pointRadius: 2 }));
-  ds.push({ label: "Cash to invest", data: keys.map(k => latestAt(state.sp.cash.history, endFor(k))), borderColor: CASH_COL, backgroundColor: CASH_COL, tension: .3, pointRadius: 2, borderDash: [4, 3] });
+  ds.push({ label: "Cash to invest", data: keys.map(k => cashAt(endFor(k))), borderColor: CASH_COL, backgroundColor: CASH_COL, tension: .3, pointRadius: 2, borderDash: [4, 3] });
   mkChart("cAccounts", { type: "line", data: { labels: keys.map(k => monthLabel(k)), datasets: ds }, options: { interaction: { mode: "index", intersect: false }, plugins: { tooltip: moneyTip }, scales: { y: { ticks: moneyTick }, x: { grid: { display: false } } } } });
 }
 
@@ -1627,7 +1707,7 @@ function sheetHTML() {
       </form>`);
   }
   if (type === "cash") {
-    const cash = latestAt(state.sp.cash.history, todayISO()), rate = num(state.sp.cash.rate);
+    const cash = cashAt(todayISO()), rate = num(state.sp.cash.rate);
     return sheetWrap(`<span class="dot" style="background:${CASH_COL}"></span>Trading 212 cash`, "Trading 212 cash", `
       <div class="sheet-big">${gbp(cash)}</div><div class="hint">${rate ? rate + "% interest, about " + gbp(cash * rate / 100) + " a year" : "Sitting in your investing account, not invested yet"}</div>
       <form id="cashAdd" class="row" style="margin-top:16px">
@@ -1655,7 +1735,7 @@ function sheetHTML() {
     const st = holdStats(h), g = st.value - st.paid, gp = st.paid ? g / st.paid * 100 : 0;
     const snap = latestSnap(h);
     const live = (ui.live && ui.live[h.id]) || {};
-    const cash = latestAt(state.sp.cash.history, todayISO());
+    const cash = cashAt(todayISO());
     const hist = h.buys.map((b, j) => ({ b, j })).sort((a, c) => c.b.date.localeCompare(a.b.date) || (c.b.at || 0) - (a.b.at || 0) || c.j - a.j).map(o => o.b);
     const counted = new Set(st.buys);
     const snapSh = snap ? sharesIn(snap) : 0;
@@ -1768,7 +1848,7 @@ const VIEWS = { overview: [viewOverview, drawOverview], month: [viewMonth, drawM
 function render() {
   if (!TOKEN) return;
   const focusId = document.activeElement && document.activeElement.id;
-  killCharts(); forecastChart = null;
+  killCharts(); forecastChart = null; selfChart = null;
   state = currentState();
   const ro = ui.who === "all";
   document.body.classList.toggle("ro-mode", ro && ui.view !== "settings");
@@ -1779,7 +1859,7 @@ function render() {
   document.body.classList.toggle("sheet-open", !!sheet);
   $("#app").innerHTML = (tokenProblem && ui.view !== "settings" ? '<div class="banner"><span><b>Changes are not saving.</b> GitHub stopped accepting the access token. <a href="#settings" class="pos">Fix it in Settings</a>.</span></div>' : "") + note + v() + sheet;
   ui.sheetFresh = false;
-  if (ro) $("#app").querySelectorAll("input, select").forEach(el => { if (!["fWeekly", "fRate", "fMonthlyNum"].includes(el.id)) el.disabled = true; });
+  if (ro) $("#app").querySelectorAll("input, select").forEach(el => { if (!["fWeekly", "fRate", "fMonthlyNum", "sgMonthly", "sgRate"].includes(el.id)) el.disabled = true; });
   renderWho();
   document.querySelectorAll("#tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.view === ui.view ? "page" : "false"));
   $("#gearLink").setAttribute("aria-current", ui.view === "settings" ? "page" : "false");
@@ -1872,7 +1952,7 @@ app.addEventListener("submit", e => {
     const h = state.sp.holdings.find(h => h.id === $("#buyHold").value); if (!h) return;
     const fromCash = $("#buyFromCash").checked;
     h.buys.push({ id: uid(), date, amount, price, fromCash });
-    if (fromCash) setCash(latestAt(state.sp.cash.history, todayISO()) - amount);
+    if (fromCash) setCash(cashAt(todayISO()) - amount);
     if (!num(h.currentPrice) || date >= (h.priceDate || "")) { h.currentPrice = price; h.priceDate = date; }
     ui.hold = h.id;
     save(); render(); toast((h.short || h.name) + ": " + (amount / price).toFixed(4) + " shares logged");
@@ -1881,7 +1961,7 @@ app.addEventListener("submit", e => {
     save(); render(); toast("Cash updated");
   } else if (f.id === "cashAdd") {
     const add = num($("#cashIn").value); if (add <= 0) return;
-    setCash(latestAt(state.sp.cash.history, todayISO()) + add);
+    setCash(cashAt(todayISO()) + add);
     save(); render(); toast("Added " + gbp(add) + " to cash");
   } else if (f.dataset.openform) {
     const h = state.sp.holdings.find(h => h.id === f.dataset.openform); if (!h) return;
@@ -1901,7 +1981,7 @@ app.addEventListener("submit", e => {
     if (price <= 0) { toast("Type the price per share"); return; }
     const fromCash = $("#bc-" + h.id).checked;
     h.buys.push({ id: uid(), date, at: Date.now(), amount, price, fromCash });
-    if (fromCash) setCash(latestAt(state.sp.cash.history, todayISO()) - amount);
+    if (fromCash) setCash(cashAt(todayISO()) - amount);
     if (!num(h.currentPrice)) { h.currentPrice = price; h.priceDate = date; }
     ui.hold = h.id;
     save(); render(); toast((h.short || h.name) + ": " + fmtShares(amount / price) + " shares added");
@@ -1948,7 +2028,7 @@ app.addEventListener("click", e => {
     const st = holdStats(h); const last = st.buys[st.buys.length - 1]; if (!last) return;
     const date = nextBuyDate(last);
     h.buys.push({ id: uid(), date, amount: num(last.amount), price: num(last.price), fromCash: !!last.fromCash });
-    if (last.fromCash) setCash(latestAt(state.sp.cash.history, todayISO()) - num(last.amount));
+    if (last.fromCash) setCash(cashAt(todayISO()) - num(last.amount));
     ui.hold = h.id;
     save(); render(); toast((h.short || h.name) + " buy repeated for " + shortDate(date));
     return;
