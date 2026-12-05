@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="build" content="2026-12-05j">
+<meta name="build" content="2026-12-05k">
 <title>Household Budget</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -832,7 +832,9 @@ function selfData() {
   // the year your money grows by more than you add
   let cross = -1; for (let y = 0; y < Y; y++) if (total[y] * r >= add && add > 0) { cross = y; break; }
   if (!add) cross = 0;
-  return { start, total, putIn, alone, cross, r, add, Y };
+  // what happens if you stop adding at the star: it just keeps growing
+  const stop = total.map(() => null); if (cross > 0) { stop[cross] = total[cross]; for (let y = cross + 1; y <= Y; y++) stop[y] = stop[y - 1] * (1 + r); }
+  return { start, total, putIn, alone, stop, cross, r, add, Y };
 }
 function selfText(d) {
   const yr = new Date().getFullYear();
@@ -849,12 +851,13 @@ function selfChartData() {
   const n = selfSettings().years, cut = a => a.slice(0, n + 1);
   const labels = Array.from({ length: n + 1 }, (_, i) => i ? String(yr + i) : "Now");
   const mark = cut(d.total.map((v, i) => i === d.cross && d.cross > 0 ? v : null));
-  const T = cut(d.total), PI = cut(d.putIn), AL = cut(d.alone);
+  const T = cut(d.total), PI = cut(d.putIn), AL = cut(d.alone), ST = cut(d.stop);
   return { d, labels, sets: [
     { label: "With growth", data: T, borderColor: "#4256f4", backgroundColor: "rgba(66,86,244,.08)", fill: true, tension: .35, borderWidth: 3, pointRadius: T.map((_, i) => i ? 0 : 7), pointBackgroundColor: "#4256f4", pointBorderColor: "#fff", pointBorderWidth: 3 },
     { label: "Only what you put in", data: PI, borderColor: "#f2555a", tension: 0, borderWidth: 2.5, pointRadius: 0 },
     { label: "If you stopped adding today", data: AL, borderColor: "#9aa1b9", borderDash: [6, 4], tension: .35, borderWidth: 1.5, pointRadius: 0 },
-    { label: "★ Growth beats what you add", data: mark, borderColor: "#16b47e", backgroundColor: "#16b47e", pointRadius: 8, pointHoverRadius: 10, pointStyle: "star", showLine: false }
+    { label: "★ Growth beats what you add", data: mark, borderColor: "#16b47e", backgroundColor: "#16b47e", pointRadius: 8, pointHoverRadius: 10, pointStyle: "star", showLine: false },
+    { label: "If you stop adding at ★", data: ST, borderColor: "#16b47e", borderDash: [5, 4], tension: .35, borderWidth: 2, pointRadius: 0 }
   ] };
 }
 // Short money: £8,400 / £43k / £1.2m
@@ -872,7 +875,7 @@ const selfTip = {
   filter: i => i.datasetIndex === 0,
   callbacks: {
     title: items => { const i = items[0].dataIndex; return i ? items[0].label + " · in " + i + " yr" + (i === 1 ? "" : "s") : "Today"; },
-    label: ctx => { const d = selfData(), i = ctx.dataIndex, g = d.total[i] - d.putIn[i]; const lines = ["You'd have  " + gbpShort(d.total[i]), "You put in  " + gbpShort(d.putIn[i]), "Growth  " + (g >= 0 ? "+" : "−") + gbpShort(Math.abs(g))]; if (i && d.r) lines.push("Grows " + gbpShort(d.total[i] * d.r) + "/yr vs " + gbpShort(d.add) + " added"); if (i === d.cross) lines.push("★ From here growth beats what you add"); return lines; }
+    label: ctx => { const d = selfData(), i = ctx.dataIndex, g = d.total[i] - d.putIn[i]; const lines = ["You'd have  " + gbpShort(d.total[i]), "You put in  " + gbpShort(d.putIn[i]), "Growth  " + (g >= 0 ? "+" : "−") + gbpShort(Math.abs(g))]; if (i && d.r) lines.push("Grows " + gbpShort(d.total[i] * d.r) + "/yr vs " + gbpShort(d.add) + " added"); if (i === d.cross) lines.push("★ From here growth beats what you add"); if (d.cross > 0 && i > d.cross) lines.push("Stop adding at ★  " + gbpShort(d.stop[i])); return lines; }
   }
 };
 function drawSelf() {
