@@ -1,25 +1,25 @@
 {
-  "updated": "2026-12-08T09:59:25.089Z",
+  "updated": "2026-12-08T10:00:11.792Z",
   "quotes": {
     "VUSA.L": {
-      "price": 106.04,
-      "raw": 106.04,
+      "price": 106.035,
+      "raw": 106.035,
       "currency": "GBP",
-      "time": "2026-12-08T09:43:54.000Z",
+      "time": "2026-12-08T09:44:42.000Z",
       "name": "Vanguard S&P 500 UCITS ETF"
     },
     "SGLN.L": {
-      "price": 56.3941,
-      "raw": 5639.412,
+      "price": 56.435,
+      "raw": 5643.5,
       "currency": "GBp",
-      "time": "2026-12-08T09:43:17.000Z",
+      "time": "2026-12-08T09:44:36.000Z",
       "name": "iShares Physical Gold ETC"
     },
     "VUAG.L": {
       "price": 108.32,
       "raw": 108.32,
       "currency": "GBP",
-      "time": "2026-12-08T09:44:12.000Z",
+      "time": "2026-12-08T09:45:08.000Z",
       "name": "Vanguard S&P 500 UCITS ETF USD Accumulation"
     }
   }
